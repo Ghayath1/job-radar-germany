@@ -4,8 +4,9 @@
 
 Ein Job-Radar für Deutschland: Das Programm sammelt jeden Morgen neue Stellenanzeigen, bewertet sie mit 0 bis 100 Punkten und schickt die besten 10 per Telegram.
 
-![Telegram-Nachrichten](screenshot.png)
 
+![Telegram-Nachrichten](<img width="648" height="911" alt="screenshot" src="https://github.com/user-attachments/assets/2eb27755-43b2-4116-83c6-aae9aa2c22ac" />
+)
 ## So funktioniert es
 
 ```mermaid
