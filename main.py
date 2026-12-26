@@ -1,10 +1,12 @@
+import re
 import sqlite3
 import time
 
 import yaml
 
-from fetch_jobs import fetch_jobs, get_city
-from scoring import score_job
+from fetch_jobs import fetch_details, fetch_jobs, get_city, get_link
+from scoring import score_details, score_title
+from notify import format_job, send_message
 
 
 def load_config(path="config.yaml"):
@@ -14,14 +16,19 @@ def load_config(path="config.yaml"):
 
 def open_db(path="jobs.db"):
     db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
     db.execute("""
         CREATE TABLE IF NOT EXISTS jobs (
             id TEXT PRIMARY KEY,
+            dedup_key TEXT,
             title TEXT,
             company TEXT,
             city TEXT,
+            link TEXT,
+            work_time TEXT,
             score INTEGER,
             reasons TEXT,
+            checked INTEGER DEFAULT 0,
             sent INTEGER DEFAULT 0,
             found_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
@@ -29,15 +36,30 @@ def open_db(path="jobs.db"):
     return db
 
 
+def make_dedup_key(title, company):
+    """Gleiche Stelle, leicht anderer Titel -> gleicher Schlüssel."""
+    title = re.sub(r"\([^)]*\)|\bin (voll|teil)zeit\b", " ", title.lower())
+    return " ".join(re.findall(r"[\w+#]+", f"{title} {company.lower()}"))
+
+
 def save_job(db, job, base_points, config):
-    """Bewertet und speichert den Job. Gibt True zurück, wenn er neu ist."""
+    """Speichert den Job mit Titel-Punkten. Gibt True zurück, wenn er neu ist."""
     title = job.get("stellenangebotsTitel") or ""
     company = job.get("firma") or ""
-    score, reasons = score_job(title, company, base_points, config)
+    score, reasons = score_title(title, base_points, config)
     cursor = db.execute(
-        """INSERT OR IGNORE INTO jobs (id, title, company, city, score, reasons)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (job.get("referenznummer"), title, company, get_city(job), score, ", ".join(reasons)),
+        """INSERT OR IGNORE INTO jobs (id, dedup_key, title, company, city, link, score, reasons)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            job.get("referenznummer"),
+            make_dedup_key(title, company),
+            title,
+            company,
+            get_city(job),
+            get_link(job),
+            score,
+            ", ".join(reasons),
+        ),
     )
     return cursor.rowcount == 1
 
@@ -59,20 +81,60 @@ def collect_jobs(db, config):
             time.sleep(1)
 
 
-def best_unsent_jobs(db, config):
-    return db.execute(
-        """SELECT id, title, company, city, score, reasons FROM jobs
-           WHERE sent = 0 AND score >= ? ORDER BY score DESC LIMIT ?""",
-        (config["min_score"], config["max_per_day"]),
+def check_details(db, config):
+    """Liest die ganze Anzeige der besten Jobs und passt die Punkte an."""
+    rows = db.execute(
+        """SELECT * FROM jobs WHERE checked = 0 AND score >= ?
+           ORDER BY score DESC LIMIT ?""",
+        (config["title_min_score"], config["max_details_per_run"]),
     ).fetchall()
+    print(f"\nLese {len(rows)} Anzeigen ...")
+    for row in rows:
+        details = fetch_details(row["id"])
+        time.sleep(0.5)
+        if details is None:
+            continue  # nächstes Mal noch einmal versuchen
+        points, reasons, work_time = score_details(row["title"], details, config)
+        score = max(0, min(100, row["score"] + points))
+        all_reasons = ", ".join(filter(None, [row["reasons"], *reasons]))
+        db.execute(
+            "UPDATE jobs SET checked = 1, score = ?, reasons = ?, work_time = ? WHERE id = ?",
+            (score, all_reasons, work_time, row["id"]),
+        )
+        db.commit()
+
+
+def best_unsent_jobs(db, config):
+    """Die besten neuen Jobs, jede Stelle nur einmal."""
+    rows = db.execute(
+        """SELECT * FROM jobs
+           WHERE checked = 1 AND sent = 0 AND score >= ?
+             AND dedup_key NOT IN (SELECT dedup_key FROM jobs WHERE sent = 1)
+           ORDER BY score DESC""",
+        (config["min_score"],),
+    ).fetchall()
+    unique = {}
+    for row in rows:
+        unique.setdefault(row["dedup_key"], row)
+    return list(unique.values())[: config["max_per_day"]]
+
+def send_jobs(db, jobs):
+    """Schickt die Jobs an Telegram und merkt sich, was gesendet wurde."""
+    sent = 0
+    for job in jobs:
+        if send_message(format_job(job)):
+            db.execute("UPDATE jobs SET sent = 1 WHERE dedup_key = ?", (job["dedup_key"],))
+            db.commit()
+            sent += 1
+        time.sleep(1)
+    return sent
 
 
 if __name__ == "__main__":
     config = load_config()
     db = open_db()
     collect_jobs(db, config)
-    print("\n--- Top Jobs ---")
-    for job_id, title, company, city, score, reasons in best_unsent_jobs(db, config):
-        print(f"{score} | {title} | {company} | {city}")
-        print(f"     {reasons}")
+    check_details(db, config)
+    jobs = best_unsent_jobs(db, config)
+    print(f"\n{send_jobs(db, jobs)} von {len(jobs)} Jobs an Telegram gesendet.")
     db.close()

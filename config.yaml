@@ -2,6 +2,7 @@ location: Mannheim
 radius_km: 50
 results_per_keyword: 100
 
+# --- Stufe 1: nur der Titel ---
 search_groups:
   software:
     points: 40
@@ -32,8 +33,28 @@ title_bonus:
 
 exclude_title: [Senior, Lead, Leiter*, Teamleiter*, Projektleiter*, Abteilungsleiter*, Head, Ausbildung, Azubi]
 
-company_penalty:
-  FERCHAU: -15
+title_min_score: 45      # ab hier wird die ganze Anzeige gelesen
+max_details_per_run: 80
 
-min_score: 45
+# --- Stufe 2: die ganze Anzeige ---
+work_time_bonus:
+  Vollzeit: 15
+  Werkstudent: 5
+  Teilzeit: 0
+
+text_bonus:
+  Berufseinsteiger*: 10
+  Quereinsteiger*: 10
+  Absolvent*: 10
+  Einarbeitung: 5
+  Onboarding: 5
+  Java: 5
+  Spring*: 5
+  React: 5
+  Python: 5
+
+experience_penalty: -30   # mehrjährige Erfahrung oder 3+ Jahre verlangt
+agency_penalty: -15       # Zeitarbeit oder private Vermittlung
+
+min_score: 60
 max_per_day: 10
