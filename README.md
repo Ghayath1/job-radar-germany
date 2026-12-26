@@ -1,4 +1,4 @@
-# job-radar-germany# Job Radar Germany
+# Job Radar Germany
 
 ![Tests](https://github.com/Ghayath1/job-radar-germany/actions/workflows/tests.yml/badge.svg)
 
