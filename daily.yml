@@ -1,0 +1,46 @@
+name: Daily Job Radar
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # UTC: 7:17 Uhr im Winter, 8:17 Uhr im Sommer
+  workflow_dispatch:        # Start per Knopfdruck
+
+permissions:
+  contents: read
+
+concurrency:
+  group: job-radar
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Datenbank vom letzten Lauf laden
+        uses: actions/cache/restore@v4
+        with:
+          path: jobs.db
+          key: jobs-db-${{ github.run_id }}
+          restore-keys: jobs-db-
+
+      - run: python main.py
+
+      - name: Datenbank speichern
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: jobs.db
+          key: jobs-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Warnung bei Fehler
+        if: failure()
+        run: python -c "from notify import send_message; send_message('⚠️ Job-Radar ist fehlgeschlagen. Bitte GitHub Actions prüfen.')"
