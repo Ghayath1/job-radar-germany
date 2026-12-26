@@ -1,0 +1,39 @@
+location: Mannheim
+radius_km: 50
+results_per_keyword: 100
+
+search_groups:
+  software:
+    points: 40
+    keywords: [Softwareentwickler, Java, Python, Webentwickler, Informatiker]
+  it_nah:
+    points: 30
+    keywords: [IT-Support, Anwendungsbetreuer, Business Analyst, IT-Consultant, SAP Berater, Softwaretester, Data Analyst, Krankenhaus IT]
+  einstieg:
+    points: 10
+    keywords: [Trainee, Werkstudent, Berufseinsteiger, Quereinsteiger IT]
+
+# "*" am Ende = Wortanfang reicht (Software* passt auf Softwareentwickler)
+title_bonus:
+  Junior: 25
+  Trainee: 25
+  Berufseinsteiger: 25
+  Quereinsteiger: 15
+  Werkstudent*: 10
+  IT: 15
+  Software*: 15
+  Informatik*: 15
+  Digital*: 10
+  Data: 10
+  SAP: 10
+  Java: 15
+  Python: 10
+  React: 10
+
+exclude_title: [Senior, Lead, Leiter*, Teamleiter*, Projektleiter*, Abteilungsleiter*, Head, Ausbildung, Azubi]
+
+company_penalty:
+  FERCHAU: -15
+
+min_score: 45
+max_per_day: 10
