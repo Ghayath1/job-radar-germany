@@ -1,7 +1,7 @@
 import re
 import sqlite3
 import time
-
+import os
 import yaml
 
 from fetch_jobs import fetch_details, fetch_jobs, get_city, get_link
@@ -129,12 +129,41 @@ def send_jobs(db, jobs):
         time.sleep(1)
     return sent
 
+def already_done_today(db):
+    """Nur geplante Läufe prüfen. Ein manueller Start läuft immer."""
+    db.execute("CREATE TABLE IF NOT EXISTS runs (day TEXT PRIMARY KEY)")
+    if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+        return False
+    return db.execute("SELECT 1 FROM runs WHERE day = date('now')").fetchone() is not None
 
-if __name__ == "__main__":
-    config = load_config()
-    db = open_db()
+
+def run(db, config):
+    """Ein kompletter Lauf. Gibt False zurück, wenn Telegram nicht klappt."""
+    if already_done_today(db):
+        print("Heute schon gelaufen.")
+        return True
+
     collect_jobs(db, config)
     check_details(db, config)
     jobs = best_unsent_jobs(db, config)
-    print(f"\n{send_jobs(db, jobs)} von {len(jobs)} Jobs an Telegram gesendet.")
+    sent = send_jobs(db, jobs)
+    print(f"\n{sent} von {len(jobs)} Jobs an Telegram gesendet.")
+
+    if jobs:
+        summary = f"📬 Heute {sent} neue Jobs."
+    else:
+        summary = "😴 Heute keine neuen Jobs. Das Radar läuft."
+    if not send_message(summary) or sent < len(jobs):
+        return False
+
+    db.execute("INSERT OR IGNORE INTO runs (day) VALUES (date('now'))")
+    db.commit()
+    return True
+
+
+if __name__ == "__main__":
+    db = open_db()
+    success = run(db, load_config())
     db.close()
+    if not success:
+        raise SystemExit("Fehler: Telegram hat nicht alles angenommen.")
